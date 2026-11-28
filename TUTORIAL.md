@@ -12,9 +12,6 @@ git -C openiboot switch --detach a0e0ae81312fe181cfb1bdb445e46b78e5924b4d
 git -C openiboot apply --check ../patches/openiboot-n72ap-ce.patch
 git -C openiboot apply ../patches/openiboot-n72ap-ce.patch
 make -C openiboot iPodTouch2GCE
-arm-none-eabi-objcopy -O binary \
-    openiboot/build/iPodTouch2GCE/ipt_2g_openiboot_ce.elf \
-    openiboot/build/iPodTouch2GCE/ipt_2g_openiboot_ce.bin
 ```
 
 For a Windows build, add the Arm toolchain and Git for Windows `usr\bin`
