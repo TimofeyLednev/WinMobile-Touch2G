@@ -14,8 +14,8 @@ For detailed, step-by-step instructions on how to build OpeniBoot, load it onto 
 
 ## Credits
 
-The OpeniBoot patch follows OpeniBoot's GNU General Public License v3.
-[Upstream OpeniBoot](https://github.com/tuckerwales/openiBoot) ยท [License](licenses/openiboot-GPL-3.0.txt)
+The OpeniBoot patch (for modern gcc) follows OpeniBoot's GNU General Public License v3.
+[Upstream OpeniBoot](https://github.com/tuckerwales/openiBoot) | [License](licenses/openiboot-GPL-3.0.txt)
 
 The LCD boot console uses the public-domain font8x8 glyphs.
 [font8x8](https://github.com/dhepper/font8x8)
