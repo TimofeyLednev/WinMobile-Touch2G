@@ -1,0 +1,56 @@
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Ident]
+    "Name"="N72AP"
+
+[HKEY_LOCAL_MACHINE\nls]
+    "DefaultLCID"=dword:409
+
+[HKEY_LOCAL_MACHINE\Init]
+    "Launch20"="device.exe"
+    "Launch30"="gwes.exe"
+    "Depend30"=hex:14,00
+    "Launch50"="explorer.exe"
+    "Depend50"=hex:14,00,1e,00
+
+[HKEY_LOCAL_MACHINE\Drivers]
+    "RootKey"="Drivers\\BuiltIn"
+
+[HKEY_LOCAL_MACHINE\Drivers\BuiltIn]
+    "Dll"="busenum.dll"
+    "BusName"="BuiltIn"
+    "Flags"=dword:8
+    "BusIoctl"=dword:2a0048
+    "InterfaceType"=dword:0
+    "IClass"=multi_sz:"{B3CC6EBA-5507-4196-8E41-2BF42E4A47C9}=%b","{6F40791D-300E-44E4-BC38-E0E63CA8375C}=%b"
+
+[HKEY_LOCAL_MACHINE\System\GDI\Drivers]
+    "Display"="n72disp.dll"
+
+[HKEY_LOCAL_MACHINE\System\GDI\SYSFNT]
+    "Nm"="Tahoma"
+    "Ht"=dword:fffffff4
+    "Wt"=dword:190
+
+[HKEY_LOCAL_MACHINE\System\GWE\Menu\BarFnt]
+    "Nm"="Tahoma"
+    "Ht"=dword:fffffff4
+    "Wt"=dword:2bc
+
+[HKEY_LOCAL_MACHINE\System\GWE\Menu\PopFnt]
+    "Nm"="Tahoma"
+    "Ht"=dword:fffffff4
+    "Wt"=dword:190
+
+[HKEY_LOCAL_MACHINE\System\Explorer\Shell Folders]
+    "Application Data"="\\Application Data"
+    "Desktop"="\\Windows\\Desktop"
+    "Fonts"="\\Windows\\Fonts"
+    "My Documents"="\\My Documents"
+    "Programs"="\\Windows\\Programs"
+    "Recent"="\\Windows\\Recent"
+    "StartUp"="\\Windows\\StartUp"
+    "Windows"="\\Windows"
+
+[HKEY_LOCAL_MACHINE\System\Events]
+    "SYSTEM/ShellAPIReady"="Shell APIs"

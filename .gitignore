@@ -1,0 +1,15 @@
+/inputs/
+/openiboot/
+/ce5-n72ap/build/
+__pycache__/
+*.bin
+*.nb0
+*.elf
+*.img3
+*.exe
+*.dll
+*.obj
+*.pdb
+*.7z
+*.zip
+*.mtprops

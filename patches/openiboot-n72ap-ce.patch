@@ -1,0 +1,762 @@
+diff --git a/GNUmakefile b/GNUmakefile
+index 9dd19b6..8c0a3ed 100644
+--- a/GNUmakefile
++++ b/GNUmakefile
+@@ -222,6 +222,12 @@ iPodTouch2G_FLAGS    := $(S5L8720_DEFS) $(S5L8720_INC) \
+ iPodTouch2G_OUT      := ipt_2g_openiboot
+ iPodTouch2G_TEMPLATE := mk8900image/template-ipt2g.img3
+ 
++iPodTouch2GCE_SRC := $(iPodTouch2G_SRC) $(MENU_SRC) cebin.c \
++	plat-s5l8720/cebin-console.c plat-s5l8720/menu-config.sx
++iPodTouch2GCE_FLAGS := $(iPodTouch2G_FLAGS) $(MENU_INC) -DCONFIG_N72_CE
++iPodTouch2GCE_OUT := ipt_2g_openiboot_ce.elf
++iPodTouch2GCE_ELF_ONLY := yes
++
+ iPhone3GS_SRC := \
+ 	$(ARCH_ARM_SRC) $(BASE_SRC) $(S5L8920_SRC) \
+ 	audiohw-null.c \
+@@ -358,7 +364,7 @@ iPodTouch1G-Installer_OUT      := ipt_1g_installer
+ iPodTouch1G-Installer_TEMPLATE := $(iPodTouch1G_TEMPLATE)
+ 
+ TARGETS := \
+-	iPhone2G iPhone3G iPodTouch1G iPodTouch2G \
++	iPhone2G iPhone3G iPodTouch1G iPodTouch2G iPodTouch2GCE \
+ 	iPhone3GS iPhone4 iPad1G iPodTouch4G aTV2G \
+ 	iPhone2GD iPhone3GD iPodTouch1GD iPodTouch2GD \
+ 	iPhone3GSD iPhone4D iPad1GD iPodTouch4GD aTV2GD \
+@@ -402,6 +408,9 @@ $$($(1)_ELF): $$($(1)_OBJS)
+ 	$(CC) $(LDFLAGS) $$($(1)_FLAGS) -o $$@ $$^ -lgcc
+ 
+ # Package with mk8900image
++ifeq ($$($(1)_ELF_ONLY),yes)
++$(1): $$($(1)_ELF)
++else
+ ifneq ($$($(1)_TEMPLATE),)
+ # Has an img3 template — produce both .bin and .img3
+ $$($(1)_OUT).bin: $$($(1)_ELF) $(MK8900IMG)
+@@ -418,6 +427,7 @@ $$($(1)_OUT).bin: $$($(1)_ELF) $(MK8900IMG)
+ 
+ $(1): $$($(1)_OUT).bin
+ endif
++endif
+ 
+ .PHONY: $(1)
+ 
+@@ -439,6 +449,8 @@ installer/images/%PNG.h: installer/images/%.png $(BIN2C)
+ 
+ $(foreach T,$(TARGETS),$(eval $(call TARGET_RULES,$(T))))
+ 
++$(BUILD)/iPodTouch2GCE/plat-s5l8720/menu-config.o: plat-s5l8720/menu.lst
++
+ # ── Utility targets ───────────────────────────────────────────────────────────
+ 
+ .DEFAULT_GOAL := help
+@@ -449,6 +461,7 @@ help:
+ 	@echo "Release builds:"
+ 	@echo "  s5l8900:  iPhone2G    iPhone3G    iPodTouch1G"
+ 	@echo "  s5l8720:  iPodTouch2G"
++	@echo "  N72AP CE development ELF: iPodTouch2GCE"
+ 	@echo "  s5l8920:  iPhone3GS"
+ 	@echo "  a4:       iPhone4     iPad1G      iPodTouch4G  aTV2G"
+ 	@echo ""
+diff --git a/acm/acm.c b/acm/acm.c
+index 66a241f..055570a 100644
+--- a/acm/acm.c
++++ b/acm/acm.c
+@@ -8,6 +8,10 @@
+ #include "tasks.h"
+ #include "util.h"
+ 
++#ifdef CONFIG_N72_CE
++#include "cebin-console.h"
++#endif
++
+ #define ACM_BUFFER_SIZE 1024
+ #define ACM_EP_SEND		1
+ #define ACM_EP_RECV		2
+@@ -93,12 +97,20 @@ static void acm_parse(int32_t _amt)
+ 
+ 	if(argc >= 3 && strcmp(argv[0], "sendfile") == 0)
+ 	{
+-		acm_busy = TRUE;
+-
+-		acm_file_ptr = (char*)parseNumber(argv[1]);
+-		acm_file_recv_left = parseNumber(argv[2]);
+-		received_file_size = acm_file_recv_left;
+-		bufferPrintf("ACM: Started receiving file at 0x%08x - 0x%08x (%d bytes).\n", acm_file_ptr, acm_file_ptr + acm_file_recv_left, acm_file_recv_left);
++		char *address = (char*)parseNumber(argv[1]);
++		int size = parseNumber(argv[2]);
++#ifdef CONFIG_N72_CE
++		if (size <= 0 || !cebin_upload_accept(address, size))
++			bufferPrintf("ACM: Invalid length for this file transfer.\n");
++		else
++#endif
++		{
++			acm_busy = TRUE;
++			acm_file_ptr = address;
++			acm_file_recv_left = size;
++			received_file_size = size;
++			bufferPrintf("ACM: Started receiving file at 0x%08x - 0x%08x (%d bytes).\n", acm_file_ptr, acm_file_ptr + acm_file_recv_left, acm_file_recv_left);
++		}
+ 	}
+ 	else if(argc >= 3 && strcmp(argv[0], "recvfile") == 0)
+ 	{
+@@ -137,14 +149,16 @@ static void acm_received(uint32_t _tkn, int32_t _amt)
+ 	{
+ 		if(_amt >= acm_file_recv_left)
+ 		{
++			char *end = acm_file_ptr + acm_file_recv_left;
+ 			memcpy(acm_file_ptr, acm_recv_buffer, acm_file_recv_left);
+-
+-			bufferPrintf("ACM: Received file (finished at 0x%08x)!\n", acm_file_ptr + acm_file_recv_left);
+-
+-			acm_busy = FALSE;
++#ifdef CONFIG_N72_CE
++			cebin_upload_complete(end);
++#endif
+ 
+ 			acm_file_ptr = NULL;
+ 			acm_file_recv_left = 0;
++			acm_busy = FALSE;
++			bufferPrintf("ACM: Received file (finished at 0x%08x)!\n", end);
+ 			usb_receive_bulk(ACM_EP_RECV, acm_recv_buffer, acm_usb_mps);
+ 			return;
+ 		}
+diff --git a/actions.c b/actions.c
+index 11057bf..ef38d99 100644
+--- a/actions.c
++++ b/actions.c
+@@ -617,6 +617,10 @@ error_t setup_boot()
+ {
+ 	switch(currentEntry->type)
+ 	{
++		case kBootConsole:
++			OpenIBootConsole();
++			return SUCCESS;
++
+ 	case kBootAuto:
+ 		// This should be the default node,
+ 		// try and boot ibox, failing that
+@@ -707,6 +711,16 @@ static error_t cmd_setup_default(int argc, char **argv)
+ }
+ COMMAND("default", "Set the current entry as the default.", cmd_setup_default);
+ 
++static error_t cmd_setup_console(int argc, char **argv)
++{
++	if (argc != 1)
++		return EINVAL;
++	rootEntry.type = kBootConsole;
++	setup_entry(&rootEntry);
++	return SUCCESS;
++}
++COMMAND("console", "Select the console entry.", cmd_setup_console);
++
+ static error_t cmd_setup_auto(int argc, char **argv)
+ {
+ 	if(argc > 1)
+diff --git a/cebin.c b/cebin.c
+new file mode 100644
+index 0000000..653d792
+--- /dev/null
++++ b/cebin.c
+@@ -0,0 +1,130 @@
++#include "cebin.h"
++
++#ifdef CONFIG_ARM
++#include "util.h"
++#else
++#include <string.h>
++#endif
++
++#define BIN_HEADER_SIZE 15
++#define RECORD_HEADER_SIZE 12
++
++static uint32_t read_u32(const uint8_t *p)
++{
++	return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
++		(uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
++}
++
++CeBinResult cebin_inspect(const void *file, size_t size, CeBinImage *image)
++{
++	static const uint8_t signature[] = { 'B', '0', '0', '0', 'F', 'F', '\n' };
++	const uint8_t *data = file;
++	CeBinImage parsed;
++	size_t pos = BIN_HEADER_SIZE;
++	size_t records_end;
++	uint32_t entry_address;
++
++	if (!file || size < BIN_HEADER_SIZE)
++		return CEBIN_TRUNCATED;
++	if (memcmp(data, signature, sizeof(signature)) != 0)
++		return CEBIN_FORMAT;
++
++	parsed.base = read_u32(data + 7);
++	parsed.length = read_u32(data + 11);
++	parsed.records = 0;
++	if (parsed.length == 0 || parsed.length - 1 > 0xffffffffu - parsed.base)
++		return CEBIN_RANGE;
++
++	for (;;) {
++		uint32_t address, length, checksum, sum = 0;
++		uint32_t offset;
++
++		if (size - pos < RECORD_HEADER_SIZE)
++			return CEBIN_TRUNCATED;
++		address = read_u32(data + pos);
++		length = read_u32(data + pos + 4);
++		checksum = read_u32(data + pos + 8);
++		pos += RECORD_HEADER_SIZE;
++
++		if (address == 0 && checksum == 0) {
++			if (pos != size)
++				return CEBIN_FORMAT;
++			parsed.entry = length;
++			records_end = pos - RECORD_HEADER_SIZE;
++			break;
++		}
++
++		offset = address - parsed.base;
++		if (length == 0 || address < parsed.base || offset >= parsed.length ||
++		    length > parsed.length - offset)
++			return CEBIN_RANGE;
++		if (size - pos < length)
++			return CEBIN_TRUNCATED;
++
++		for (uint32_t i = 0; i < length; i++)
++			sum += data[pos + i];
++		if (sum != checksum)
++			return CEBIN_CHECKSUM;
++
++		pos += length;
++		parsed.records++;
++	}
++
++	/* On ARM the low bit of an entry address may indicate Thumb state. */
++	entry_address = parsed.entry & ~1u;
++	for (pos = BIN_HEADER_SIZE; pos < records_end;) {
++		uint32_t address = read_u32(data + pos);
++		uint32_t length = read_u32(data + pos + 4);
++		if (entry_address >= address && entry_address - address < length) {
++			if (image)
++				*image = parsed;
++			return CEBIN_OK;
++		}
++		pos += RECORD_HEADER_SIZE + (size_t)length;
++	}
++	return CEBIN_ENTRY;
++}
++
++CeBinResult cebin_load(const void *file, size_t size, void *ram, size_t capacity,
++	CeBinImage *image)
++{
++	const uint8_t *data = file;
++	uint8_t *output = ram;
++	CeBinImage parsed;
++	CeBinResult result = cebin_inspect(file, size, &parsed);
++	uintptr_t input_address = (uintptr_t)file;
++	uintptr_t output_address = (uintptr_t)ram;
++
++	if (result != CEBIN_OK)
++		return result;
++	if (!ram || capacity < parsed.length ||
++	    (output_address >= input_address && output_address - input_address < size) ||
++	    (input_address >= output_address && input_address - output_address < parsed.length))
++		return CEBIN_OUTPUT;
++
++	memset(output, 0, parsed.length);
++	for (size_t pos = BIN_HEADER_SIZE; pos < size - RECORD_HEADER_SIZE;) {
++		uint32_t address = read_u32(data + pos);
++		uint32_t length = read_u32(data + pos + 4);
++		pos += RECORD_HEADER_SIZE;
++		memcpy(output + (address - parsed.base), data + pos, length);
++		pos += length;
++	}
++	if (image)
++		*image = parsed;
++	return CEBIN_OK;
++}
++
++const char *cebin_result_string(CeBinResult result)
++{
++	switch (result) {
++	case CEBIN_OK: return "valid CE BIN";
++	case CEBIN_FORMAT: return "invalid BIN format";
++	case CEBIN_TRUNCATED: return "truncated BIN";
++	case CEBIN_RANGE: return "record outside the declared image";
++	case CEBIN_CHECKSUM: return "record checksum mismatch";
++	case CEBIN_ENTRY: return "entry is outside the loaded records";
++	case CEBIN_OUTPUT: return "RAM output is too small or overlaps the input";
++	}
++	return "unknown BIN error";
++}
+diff --git a/includes/actions.h b/includes/actions.h
+index deff663..71f7281 100644
+--- a/includes/actions.h
++++ b/includes/actions.h
+@@ -41,6 +41,7 @@ typedef enum _BootType
+ 	kBootLinux,
+ 	kBootImage,
+ 	kBootChainload,
++	kBootConsole,
+ } BootType;
+ 
+ typedef struct _BootEntry
+diff --git a/includes/cebin.h b/includes/cebin.h
+new file mode 100644
+index 0000000..60fc9e2
+--- /dev/null
++++ b/includes/cebin.h
+@@ -0,0 +1,37 @@
++#ifndef CEBIN_H
++#define CEBIN_H
++
++#ifdef CONFIG_ARM
++#include "openiboot.h"
++#else
++#include <stddef.h>
++#include <stdint.h>
++#endif
++
++typedef enum {
++	CEBIN_OK,
++	CEBIN_FORMAT,
++	CEBIN_TRUNCATED,
++	CEBIN_RANGE,
++	CEBIN_CHECKSUM,
++	CEBIN_ENTRY,
++	CEBIN_OUTPUT
++} CeBinResult;
++
++typedef struct {
++	uint32_t base;
++	uint32_t length;
++	uint32_t entry;
++	uint32_t records;
++} CeBinImage;
++
++/* Inspect a single launchable, unencrypted Windows CE B000FF image. */
++CeBinResult cebin_inspect(const void *file, size_t size, CeBinImage *image);
++
++/* Copy records to offsets relative to image->base in a separate RAM buffer. */
++CeBinResult cebin_load(const void *file, size_t size, void *ram, size_t capacity,
++	CeBinImage *image);
++
++const char *cebin_result_string(CeBinResult result);
++
++#endif
+diff --git a/includes/openiboot.h b/includes/openiboot.h
+index 64c1159..755ebfe 100644
+--- a/includes/openiboot.h
++++ b/includes/openiboot.h
+@@ -52,6 +52,7 @@ typedef signed int int32_t;
+ typedef signed short int16_t;
+ typedef signed char int8_t;
+ typedef signed int intptr_t;
++typedef unsigned int uintptr_t;
+ typedef uint32_t fourcc_t;
+ 
+ #include "error.h"
+diff --git a/includes/scripting.h b/includes/scripting.h
+index f98a553..f31716c 100644
+--- a/includes/scripting.h
++++ b/includes/scripting.h
+@@ -29,6 +29,7 @@ uint8_t *script_load_file(char *id, uint32_t *size);
+ char **script_split_file(char *_data, uint32_t _sz, uint32_t *_count);
+ int script_run_command(char* command);
+ int script_run_commands(char** cmds, uint32_t count);
++int script_run_buffer(const char *data, uint32_t size);
+ int script_run_file(char *path);
+ 
+ #endif
+diff --git a/malloc.c b/malloc.c
+index e114553..2dbd7ab 100644
+--- a/malloc.c
++++ b/malloc.c
+@@ -37,7 +37,12 @@ static error_t cmd_malloc_stats(int argc, char** argv)
+ COMMAND("malloc_stats", "display malloc stats", cmd_malloc_stats);
+ 
+ #define HAVE_MMAP 0
++#ifdef CONFIG_N72_CE
++#include "hardware/clcd.h"
++#define MALLOC_FAILURE_ACTION bufferPrintf("malloc failed!\r\n")
++#else
+ #define MALLOC_FAILURE_ACTION { bufferPrintf("malloc failed!\r\n"); while(1); }
++#endif
+ #define ABORT while(0) { bufferPrintf("malloc error\r\n"); while(1); } //udelay(uSecPerSec); }
+ #define LACKS_STRING_H
+ #define LACKS_SYS_MMAN_H
+@@ -60,6 +65,13 @@ void* sbrk(intptr_t incr) {
+ 		CurBreakValue = (void*) HeapStart;
+ 	}
+ 
++#ifdef CONFIG_N72_CE
++	uintptr_t top = (uintptr_t)CurBreakValue;
++	if ((incr > 0 && (uintptr_t)incr > CLCD_FRAMEBUFFER - top) ||
++	    (incr < 0 && (uintptr_t)(-(incr + 1)) + 1 > top - HeapStart))
++		return (void *)-1;
++#endif
++
+ 	void *oldBreakValue = CurBreakValue;
+ 
+ 	CurBreakValue = (void*)(((uint8_t*)CurBreakValue) + incr);
+diff --git a/menu/menu.c b/menu/menu.c
+index ff913c2..93b1f52 100644
+--- a/menu/menu.c
++++ b/menu/menu.c
+@@ -42,6 +42,12 @@
+ #include "nvram.h"
+ #include "tasks.h"
+ 
++#ifdef CONFIG_N72_CE
++#include "gpio.h"
++extern const char n72_menu_config[];
++extern const uint32_t n72_menu_config_size;
++#endif
++
+ int globalFtlHasBeenRestored; /**< int global variable to tell wether a ftl_restore has been done. */
+ 
+ static TaskDescriptor menu_task; /**< TaskDescriptor Menu task */
+@@ -92,8 +98,19 @@ void menu_draw()
+  */
+ static void menu_run(uint32_t _V)
+ {
++#ifdef CONFIG_N72_CE
++	int previous_hold = gpio_pin_state(BUTTONS_HOLD);
++#endif
+ 	while(TRUE)
+ 	{
++#ifdef CONFIG_N72_CE
++		int hold = gpio_pin_state(BUTTONS_HOLD);
++		if (hold && !previous_hold) {
++			setup_entry(setup_current()->list_ptr.next);
++			menu_draw();
++		}
++		previous_hold = hold;
++#else
+ #ifdef BUTTONS_VOLDOWN
+ 		if(buttons_is_pushed(BUTTONS_HOLD)
+ 				|| !buttons_is_pushed(BUTTONS_VOLDOWN))
+@@ -119,6 +136,7 @@ static void menu_run(uint32_t _V)
+ 		}
+ #endif
+ 
++#endif
+ 		if(buttons_is_pushed(BUTTONS_HOME))
+ 		{
+ 			framebuffer_setdisplaytext(TRUE);
+@@ -150,6 +168,14 @@ void menu_main()
+ 
+ 	init_modules();
+ 
++#ifdef CONFIG_N72_CE
++	if (script_run_buffer(n72_menu_config, n72_menu_config_size)) {
++		bufferPrintf("Embedded menu.lst failed. Opening the console.\n");
++		OpenIBootConsole();
++		return;
++	}
++	bufferPrintf("Loaded the embedded N72AP menu.lst.\n");
++#else
+ 	if(script_run_file("(0)/boot/menu.lst"))
+ 	{
+ 		framebuffer_setdisplaytext(TRUE);
+@@ -168,10 +194,13 @@ void menu_main()
+ 		setup_title(sTempOS);
+ 		setup_boot();
+ 	}
++#endif
+ 
+ 	setup_entry(setup_default());
+-	
++
++#ifndef CONFIG_N72_CE
+ 	pmu_set_iboot_stage(0);
++#endif
+ 
+     framebuffer_setdisplaytext(FALSE);
+ 	framebuffer_clear();
+diff --git a/plat-s5l8720/cebin-console.c b/plat-s5l8720/cebin-console.c
+new file mode 100644
+index 0000000..d9e5f55
+--- /dev/null
++++ b/plat-s5l8720/cebin-console.c
+@@ -0,0 +1,156 @@
++#include "cebin.h"
++#include "cebin-console.h"
++#include "commands.h"
++#include "hardware/platform.h"
++#include "pmu.h"
++#include "timer.h"
++#include "util.h"
++
++#define DEFAULT_UPLOAD_ADDRESS 0x09000000u
++
++static uint8_t *upload;
++static uint32_t upload_size;
++static Boolean upload_complete;
++static uint8_t *staged_image;
++
++Boolean cebin_upload_accept(const void *address, uint32_t size)
++{
++	uintptr_t start = (uintptr_t)address;
++	if (start >= DEFAULT_UPLOAD_ADDRESS && start < HeapStart &&
++	    size > HeapStart - start)
++		return FALSE;
++	if (!upload)
++		return TRUE;
++
++	uintptr_t reserved = (uintptr_t)upload;
++	if (start == reserved) {
++		if (size != upload_size)
++			return FALSE;
++		upload_complete = FALSE;
++		return TRUE;
++	}
++	if (start > reserved)
++		return start - reserved >= upload_size;
++	return reserved - start >= size;
++}
++
++void cebin_upload_complete(const void *end)
++{
++	if (upload && end == upload + upload_size)
++		upload_complete = TRUE;
++}
++
++static uint32_t file_size(const char *text)
++{
++	uint32_t size = 0;
++	while (*text) {
++		unsigned int digit = *text++ - '0';
++		if (digit > 9 || size > (0xffffffffu - digit) / 10)
++			return 0;
++		size = size * 10 + digit;
++	}
++	return size;
++}
++
++static error_t reserve_upload(const char *length)
++{
++	uint32_t size = file_size(length);
++	if (!size)
++		return EINVAL;
++
++	uint8_t *buffer = calloc(1, size);
++	if (!buffer)
++		return ENOMEM;
++	free(upload);
++	upload = buffer;
++	upload_size = size;
++	upload_complete = FALSE;
++	bufferPrintf("CE BIN upload buffer: 0x%08x (%u bytes)\r\n",
++		(uint32_t)upload, upload_size);
++	return SUCCESS;
++}
++
++static error_t stage_image(void)
++{
++	if (!upload_complete) {
++		bufferPrintf("Upload the complete BIN into its reserved buffer first.\r\n");
++		return EINVAL;
++	}
++
++	CeBinImage image;
++	CeBinResult result = cebin_inspect(upload, upload_size, &image);
++	if (result != CEBIN_OK) {
++		bufferPrintf("CE BIN: %s\r\n", cebin_result_string(result));
++		return EINVAL;
++	}
++
++	uint8_t *buffer = malloc(image.length);
++	if (!buffer)
++		return ENOMEM;
++	result = cebin_load(upload, upload_size, buffer, image.length, &image);
++	if (result != CEBIN_OK) {
++		free(buffer);
++		bufferPrintf("CE BIN: %s\r\n", cebin_result_string(result));
++		return EINVAL;
++	}
++
++	free(staged_image);
++	staged_image = buffer;
++	bufferPrintf("CE BIN staged at 0x%08x (%u bytes, %u records)\r\n",
++		(uint32_t)staged_image, image.length, image.records);
++	bufferPrintf("Image base 0x%08x, linked entry 0x%08x\r\n", image.base, image.entry);
++	return SUCCESS;
++}
++
++static error_t cmd_cebin(int argc, char **argv)
++{
++	if (argc == 3 && strcmp(argv[1], "reserve") == 0)
++		return reserve_upload(argv[2]);
++	if (argc == 2 && strcmp(argv[1], "load") == 0)
++		return stage_image();
++	if (argc == 2 && strcmp(argv[1], "clear") == 0) {
++		free(upload);
++		free(staged_image);
++		upload = NULL;
++		upload_size = 0;
++		upload_complete = FALSE;
++		staged_image = NULL;
++		return SUCCESS;
++	}
++
++	bufferPrintf("Usage: cebin reserve <decimal bytes> | load | clear\r\n");
++	return EINVAL;
++}
++COMMAND("cebin", "Stage a Windows CE BIN in RAM.", cmd_cebin);
++
++static error_t cmd_touchpower(int argc, char **argv)
++{
++	(void)argv;
++	if (argc != 1)
++		return EINVAL;
++
++	/* D1759 LDO3 supplies the Zephyr2 controller at 1.8 V. */
++	const int voltage_reg = 0x1c;
++	const int enable_reg = 0x10;
++	const uint8_t voltage_mask = 0x1f;
++	const uint8_t voltage_selector = 6;
++	const uint8_t enable_mask = 1 << 5;
++	uint8_t voltage, enabled;
++	if (pmu_get_regs(voltage_reg, &voltage, 1) != 0 ||
++	    pmu_get_regs(enable_reg, &enabled, 1) != 0) {
++		bufferPrintf("N72AP touch supply: PMU read failed.\r\n");
++		return EIO;
++	}
++
++	if (((voltage & voltage_mask) != voltage_selector &&
++	     pmu_write_reg(voltage_reg, (voltage & ~voltage_mask) | voltage_selector, TRUE) != 0) ||
++	    ((enabled & enable_mask) == 0 &&
++	     pmu_write_reg(enable_reg, enabled | enable_mask, TRUE) != 0)) {
++		bufferPrintf("N72AP touch supply: PMU write verification failed.\r\n");
++		return EIO;
++	}
++	udelay(5000);
++	bufferPrintf("N72AP touch supply ready (1.8 V).\r\n");
++	return SUCCESS;
++}
++COMMAND("touchpower", "Enable the N72AP Zephyr2 supply.", cmd_touchpower);
+diff --git a/plat-s5l8720/includes/cebin-console.h b/plat-s5l8720/includes/cebin-console.h
+new file mode 100644
+index 0000000..4b29001
+--- /dev/null
++++ b/plat-s5l8720/includes/cebin-console.h
+@@ -0,0 +1,9 @@
++#ifndef CEBIN_CONSOLE_H
++#define CEBIN_CONSOLE_H
++
++#include "openiboot.h"
++
++Boolean cebin_upload_accept(const void *address, uint32_t size);
++void cebin_upload_complete(const void *end);
++
++#endif
+diff --git a/plat-s5l8720/menu-config.sx b/plat-s5l8720/menu-config.sx
+new file mode 100644
+index 0000000..ba39f4c
+--- /dev/null
++++ b/plat-s5l8720/menu-config.sx
+@@ -0,0 +1,10 @@
++.section .rodata
++.balign 4
++.global n72_menu_config
++.global n72_menu_config_size
++n72_menu_config:
++	.incbin "plat-s5l8720/menu.lst"
++.Lmenu_end:
++.balign 4
++n72_menu_config_size:
++	.word .Lmenu_end - n72_menu_config
+diff --git a/plat-s5l8720/menu.lst b/plat-s5l8720/menu.lst
+new file mode 100644
+index 0000000..9138c33
+--- /dev/null
++++ b/plat-s5l8720/menu.lst
+@@ -0,0 +1,5 @@
++# The N72AP development menu starts on Console.
++title "iOS"
++auto
++console
++default
+diff --git a/plat-s5l8720/s5l8720.c b/plat-s5l8720/s5l8720.c
+index df4c4fd..eb0397c 100644
+--- a/plat-s5l8720/s5l8720.c
++++ b/plat-s5l8720/s5l8720.c
+@@ -25,6 +25,7 @@
+ #include "images.h"
+ #include "mtd.h"
+ 
++#ifndef CONFIG_N72_CE
+ void load_iboot() {
+ 	framebuffer_clear();
+ 	bufferPrintf("Loading iBoot...\r\n");
+@@ -81,6 +82,7 @@ void iboot_loader_run(void) {
+ 		task_yield();
+ 	}
+ }
++#endif
+ 
+ void platform_init()
+ {
+@@ -123,9 +125,10 @@ void platform_init()
+ 
+         // audiohw_init();
+ 	
+-        // TODO: remove
++#ifndef CONFIG_N72_CE
+ 	task_init(&iboot_loader_task, "iboot loader", TASK_DEFAULT_STACK_SIZE);
+ 	task_start(&iboot_loader_task, &iboot_loader_run, NULL);
++#endif
+ }
+ 
+ void platform_shutdown()
+diff --git a/scripting.c b/scripting.c
+index 150777b..deae53e 100644
+--- a/scripting.c
++++ b/scripting.c
+@@ -196,6 +196,44 @@ int script_run_commands(char** cmds, uint32_t count)
+ 	return 0;
+ }
+ 
++int script_run_buffer(const char *data, uint32_t size)
++{
++	if (size == 0xffffffffu)
++		return -1;
++	char *text = malloc((size_t)size + 1);
++	if (!text)
++		return -1;
++
++	memcpy(text, data, size);
++	char *cursor = text;
++	char *end = text + size;
++	int result = 0;
++	while (cursor < end) {
++		char *line = cursor;
++		while (cursor < end && *cursor != '\n' && *cursor != '\0')
++			cursor++;
++		char *limit = cursor;
++		if (cursor < end)
++			cursor++;
++
++		while (limit > line && (limit[-1] == '\r' || limit[-1] == ' ' || limit[-1] == '\t'))
++			limit--;
++		*limit = '\0';
++		while (*line == ' ' || *line == '\t')
++			line++;
++		if (*line == '\0' || *line == '#')
++			continue;
++
++		result = script_run_command(line);
++		if (result != 0) {
++			bufferPrintf("scripting: Failed to run command '%s'.\n", line);
++			break;
++		}
++	}
++	free(text);
++	return result;
++}
++
+ int script_run_file(char *path)
+ {
+ 	uint32_t size, count;

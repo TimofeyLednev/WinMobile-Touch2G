@@ -1,0 +1,5 @@
+LIBRARY n72disp
+
+EXPORTS
+    DisplayInit
+    DrvEnableDriver

@@ -1,0 +1,12 @@
+LIBRARY touch
+
+EXPORTS
+    TouchPanelGetDeviceCaps
+    TouchPanelEnable
+    TouchPanelDisable
+    TouchPanelSetMode
+    TouchPanelReadCalibrationPoint
+    TouchPanelReadCalibrationAbort
+    TouchPanelSetCalibration
+    TouchPanelCalibrateAPoint
+    TouchPanelPowerHandler
