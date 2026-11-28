@@ -134,6 +134,8 @@ touchpower
 echo upload_done
 ```
 
+---
+> For those paranoid about corrupted files, you can this skip
 Wait for `ACM: Received file`. Its end address should equal `0x09000000`
 plus the byte count. Then read back the image, replacing `BYTES` with the
 decimal byte count.
@@ -152,6 +154,8 @@ Get-FileHash "$rom\NK-wm5.nb0", .\nk-readback.nb0
 On macOS or Linux, `cmp ce5-n72ap/build/rom-wm5-expanded-portrait/NK-wm5.nb0 nk-readback.nb0`
 returns zero for a byte-for-byte match. Once the files match, start the
 kernel from the OpeniBoot console.
+
+---
 
 ```text
 go 0x09000000
