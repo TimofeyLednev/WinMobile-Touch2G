@@ -1,5 +1,5 @@
 diff --git a/GNUmakefile b/GNUmakefile
-index 9dd19b6..8c0a3ed 100644
+index 9dd19b6..08c0e72 100644
 --- a/GNUmakefile
 +++ b/GNUmakefile
 @@ -222,6 +222,12 @@ iPodTouch2G_FLAGS    := $(S5L8720_DEFS) $(S5L8720_INC) \
@@ -9,8 +9,8 @@ index 9dd19b6..8c0a3ed 100644
 +iPodTouch2GCE_SRC := $(iPodTouch2G_SRC) $(MENU_SRC) cebin.c \
 +	plat-s5l8720/cebin-console.c plat-s5l8720/menu-config.sx
 +iPodTouch2GCE_FLAGS := $(iPodTouch2G_FLAGS) $(MENU_INC) -DCONFIG_N72_CE
-+iPodTouch2GCE_OUT := ipt_2g_openiboot_ce.elf
-+iPodTouch2GCE_ELF_ONLY := yes
++iPodTouch2GCE_OUT := ipt_2g_openiboot_ce
++iPodTouch2GCE_TEMPLATE := mk8900image/template-ipt2g.img3
 +
  iPhone3GS_SRC := \
  	$(ARCH_ARM_SRC) $(BASE_SRC) $(S5L8920_SRC) \
@@ -24,25 +24,15 @@ index 9dd19b6..8c0a3ed 100644
  	iPhone3GS iPhone4 iPad1G iPodTouch4G aTV2G \
  	iPhone2GD iPhone3GD iPodTouch1GD iPodTouch2GD \
  	iPhone3GSD iPhone4D iPad1GD iPodTouch4GD aTV2GD \
-@@ -402,6 +408,9 @@ $$($(1)_ELF): $$($(1)_OBJS)
+@@ -402,6 +408,7 @@ $$($(1)_ELF): $$($(1)_OBJS)
  	$(CC) $(LDFLAGS) $$($(1)_FLAGS) -o $$@ $$^ -lgcc
  
  # Package with mk8900image
-+ifeq ($$($(1)_ELF_ONLY),yes)
-+$(1): $$($(1)_ELF)
-+else
++
  ifneq ($$($(1)_TEMPLATE),)
  # Has an img3 template — produce both .bin and .img3
  $$($(1)_OUT).bin: $$($(1)_ELF) $(MK8900IMG)
-@@ -418,6 +427,7 @@ $$($(1)_OUT).bin: $$($(1)_ELF) $(MK8900IMG)
- 
- $(1): $$($(1)_OUT).bin
- endif
-+endif
- 
- .PHONY: $(1)
- 
-@@ -439,6 +449,8 @@ installer/images/%PNG.h: installer/images/%.png $(BIN2C)
+@@ -439,6 +446,8 @@ installer/images/%PNG.h: installer/images/%.png $(BIN2C)
  
  $(foreach T,$(TARGETS),$(eval $(call TARGET_RULES,$(T))))
  
@@ -51,7 +41,7 @@ index 9dd19b6..8c0a3ed 100644
  # ── Utility targets ───────────────────────────────────────────────────────────
  
  .DEFAULT_GOAL := help
-@@ -449,6 +461,7 @@ help:
+@@ -449,6 +458,7 @@ help:
  	@echo "Release builds:"
  	@echo "  s5l8900:  iPhone2G    iPhone3G    iPodTouch1G"
  	@echo "  s5l8720:  iPodTouch2G"
