@@ -28,7 +28,7 @@ and then enter the following commands:
 ```sh
 irecovery.exe -f (your img3)
 irecovery.exe -c "go"
-``
+```
 
 If you're on an older Windows system or just Unix, you can also use irecovery or loadibec
 ```sh
